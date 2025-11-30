@@ -46,15 +46,10 @@ const CollectedView = memo(({
           <p className="text-gray-600 text-lg mb-8">
             You have collected <span className="font-bold text-brand-dark">{collectedCats.length}</span> cats! Keep exploring to find more.
           </p>
-          <div className="flex justify-center gap-12">
+          <div className="flex justify-center">
             <div className="text-center">
               <div className="text-4xl font-bold text-brand-primary mb-1">{stats.collected}</div>
               <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">Collected</div>
-            </div>
-            <div className="w-px bg-brand-light h-16"></div>
-            <div className="text-center">
-              <div className="text-4xl font-bold text-brand-secondary mb-1">{stats.uniqueBreeds}</div>
-              <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">Unique Breeds</div>
             </div>
           </div>
         </div>

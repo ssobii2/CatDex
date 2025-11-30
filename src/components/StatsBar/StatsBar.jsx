@@ -19,20 +19,14 @@ const StatsBar = ({ stats, loading = false }) => {
     <div className="card flex justify-around items-center p-6 mb-8 bg-white/80 backdrop-blur-sm">
       <StatItem
         label="Total Cats"
-        value={stats.total}
+        value={stats?.total || 0}
         icon="🌍"
       />
       <div className="h-12 w-px bg-brand-light"></div>
       <StatItem
         label="Collected"
-        value={stats.collected}
+        value={stats?.collected || 0}
         icon="🎒"
-      />
-      <div className="h-12 w-px bg-brand-light"></div>
-      <StatItem
-        label="Breeds"
-        value={stats.uniqueBreeds}
-        icon="🧬"
       />
     </div>
   );

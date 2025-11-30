@@ -29,7 +29,7 @@ const CatModal = memo(({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 z-10 p-2 rounded-full bg-black/20 text-white hover:bg-black/40 transition-colors backdrop-blur-sm"
+          className="absolute left-4 top-4 z-10 p-2 rounded-full bg-black/20 text-white hover:bg-black/40 transition-colors backdrop-blur-sm cursor-pointer"
           aria-label="Close modal"
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -67,7 +67,7 @@ const CatModal = memo(({
             </div>
             <button
               onClick={onToggleCollect}
-              className={`px-6 py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-2 ${isCollected
+              className={`px-6 py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-2 cursor-pointer ${isCollected
                   ? 'bg-green-100 text-green-700 hover:bg-green-200'
                   : 'bg-brand-primary text-white hover:bg-brand-secondary shadow-lg hover:shadow-glow'
                 }`}

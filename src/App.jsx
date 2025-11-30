@@ -32,7 +32,8 @@ const App = () => {
     isCollected,
     toggleCollection,
     getCollectedCatsWithData,
-    getCollectionStats
+    getCollectionStats,
+    collectionSize
   } = useCollection();
 
   const {
@@ -66,9 +67,8 @@ const App = () => {
   // Memoized values
   const allViewStats = useMemo(() => ({
     total: stats.total,
-    collected: stats.collected,
-    uniqueBreeds: getCollectionStats(cats).uniqueBreeds
-  }), [stats, getCollectionStats, cats]);
+    collected: collectionSize
+  }), [stats.total, collectionSize]);
 
   const collectionStats = useMemo(() => getCollectionStats(cats), [getCollectionStats, cats]);
 
@@ -95,8 +95,11 @@ const App = () => {
 
   const handleCollectToggle = useCallback(() => {
     if (selectedCat) {
-      toggleCollection(selectedCat.id);
-      closeModal();
+      const newStatus = toggleCollection(selectedCat.id);
+      // Give React time to update the state before closing
+      setTimeout(() => {
+        closeModal();
+      }, 100);
     }
   }, [selectedCat, toggleCollection, closeModal]);
 
