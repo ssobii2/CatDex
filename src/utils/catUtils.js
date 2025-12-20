@@ -1,4 +1,5 @@
 // Utility functions for cat data processing
+import { cacheService } from '../services/cacheService';
 
 export const catUtils = {
   // Calculate rarity based on breed characteristics
@@ -13,9 +14,9 @@ export const catUtils = {
     if (breed.natural) rarityScore -= 1;
 
     const rarity = rarityScore >= 4 ? 'legendary' :
-                  rarityScore >= 3 ? 'epic' :
-                  rarityScore >= 2 ? 'rare' :
-                  rarityScore >= 1 ? 'uncommon' : 'common';
+      rarityScore >= 3 ? 'epic' :
+        rarityScore >= 2 ? 'rare' :
+          rarityScore >= 1 ? 'uncommon' : 'common';
 
     return rarity;
   },
@@ -186,5 +187,57 @@ export const catUtils = {
       console.error('Invalid import data:', error);
       return false;
     }
+  },
+
+  // Cache management utilities
+  getCachedData(key, expiryHours = 24) {
+    return cacheService.get(key, expiryHours);
+  },
+
+  setCachedData(key, data) {
+    return cacheService.set(key, data);
+  },
+
+  isCacheValid(key, expiryHours = 24) {
+    return cacheService.isValid(key, expiryHours);
+  },
+
+  clearCache() {
+    cacheService.clearAll();
+  },
+
+  // Build breed image URL from reference ID
+  buildBreedImageUrl(referenceImageId) {
+    if (!referenceImageId) {
+      return null;
+    }
+    return `https://cdn2.thecatapi.com/images/${referenceImageId}.jpg`;
+  },
+
+  // Preload single image
+  preloadImage(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(url);
+      img.onerror = () => reject(new Error(`Failed to load: ${url}`));
+      img.src = url;
+    });
+  },
+
+  // Preload multiple images in batches
+  async preloadImages(urls, batchSize = 5) {
+    const results = [];
+
+    for (let i = 0; i < urls.length; i += batchSize) {
+      const batch = urls.slice(i, i + batchSize);
+      const batchPromises = batch.map(url =>
+        this.preloadImage(url).catch(() => null)
+      );
+
+      const batchResults = await Promise.all(batchPromises);
+      results.push(...batchResults.filter(Boolean));
+    }
+
+    return results;
   }
 };

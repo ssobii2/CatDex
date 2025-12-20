@@ -15,27 +15,55 @@ export const useCatAPI = () => {
     const initializeCats = async () => {
       try {
         setLoading(true);
+        console.log('🐱 Initializing cat data...');
 
-        // Fetch breeds from API
-        const breeds = await catAPIService.fetchBreeds();
+        // Fetch all data using optimized parallel API call
+        const { breeds } = await catAPIService.fetchAllData();
         setCatBreeds(breeds);
 
-        // Generate cat data from breeds
+        // Generate cat data from breeds with their reference images
         const generatedCats = breeds
-          .map(breed => catUtils.generateCatData(breed))
+          .map(breed => {
+            const catData = catUtils.generateCatData(breed);
+            if (!catData) return null;
+
+            // Use breed's reference image URL if available
+            if (breed.referenceImageUrl) {
+              catData.imageUrl = breed.referenceImageUrl;
+            } else if (breed.image && breed.image.url) {
+              catData.imageUrl = breed.image.url;
+            } else {
+              // Fallback to random fallback image
+              catData.imageUrl = catUtils.getFallbackImage();
+            }
+
+            return catData;
+          })
           .filter(cat => cat !== null);
 
-        // Fetch images efficiently in batches
-        const images = await catAPIService.fetchImagesInBatches(generatedCats.length);
+        console.log(`✨ Generated ${generatedCats.length} cats with breed-specific images`);
 
-        // Apply images to cats
-        const catsWithImages = catUtils.applyImagesToCats(generatedCats, images);
+        setCats(generatedCats);
+        setFilteredCats(generatedCats);
 
-        setCats(catsWithImages);
-        setFilteredCats(catsWithImages);
+        // Preload images for better UX (first 20 images)
+        const imageUrls = generatedCats
+          .slice(0, 20)
+          .map(cat => cat.imageUrl)
+          .filter(Boolean);
+
+        if (imageUrls.length > 0) {
+          catUtils.preloadImages(imageUrls, 5).then(() => {
+            console.log('✅ Preloaded first 20 images');
+          }).catch(err => {
+            console.warn('Image preload had some errors:', err);
+          });
+        }
+
       } catch (error) {
         console.error('Error initializing cat data:', error);
-        // Fallback to basic cat data if API fails
+
+        // Fallback to basic cat data if API fails completely
         const fallbackCats = catUtils.generateFallbackCatData();
         setCats(fallbackCats);
         setFilteredCats(fallbackCats);
@@ -57,7 +85,7 @@ export const useCatAPI = () => {
         const name = (cat.name || '').toLowerCase();
         const breed = (cat.breed || '').toLowerCase();
         return name.includes(searchTerm.toLowerCase()) ||
-               breed.includes(searchTerm.toLowerCase());
+          breed.includes(searchTerm.toLowerCase());
       });
     }
 
