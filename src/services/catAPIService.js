@@ -7,14 +7,19 @@ const API_KEY = 'live_aQwJTOutBj8nCtbE3TXAIqgJKOmyBXiWvfbwzMNscAGon0AxbfpS47oNm6
 // Cache keys
 const CACHE_KEYS = {
   BREEDS: 'cat_breeds',
-  IMAGES: 'cat_images'
+  BREED_IMAGES: 'cat_breed_images', // Cache for breed-specific image pools
+  IMAGE_POOL: 'cat_image_pool'
 };
 
-// Cache expiry (24 hours for breeds, 1 hour for random images)
+// Cache expiry (24 hours for breeds, 12 hours for breed images)
 const CACHE_EXPIRY = {
   BREEDS: 24,
-  IMAGES: 1
+  BREED_IMAGES: 12,
+  IMAGE_POOL: 12
 };
+
+// Number of images to fetch per breed for variety
+const IMAGES_PER_BREED = 4;
 
 // Create axios instance with default config
 const apiClient = axios.create({
@@ -71,18 +76,103 @@ export const catAPIService = {
   },
 
   /**
-   * Fetch breed-specific images for a breed
+   * Fetch multiple breed-specific images for a breed
+   * This provides variety while maintaining breed accuracy
    */
-  async fetchBreedImages(breedId, limit = 10) {
+  async fetchBreedImages(breedId, limit = IMAGES_PER_BREED) {
     try {
       const response = await this.retryRequest(() =>
         apiClient.get(`/images/search?breed_ids=${breedId}&limit=${limit}&size=med`)
       );
       return response.data;
     } catch (error) {
-      console.error('Error fetching breed images:', error);
+      console.error(`Error fetching images for breed ${breedId}:`, error);
       return [];
     }
+  },
+
+  /**
+   * Fetch image pools for multiple breeds in parallel
+   * This creates variety pools for each breed
+   */
+  async fetchBreedImagePools(breeds) {
+    try {
+      // Check cache first
+      const cachedPools = cacheService.get(CACHE_KEYS.BREED_IMAGES, CACHE_EXPIRY.BREED_IMAGES);
+      if (cachedPools) {
+        console.log('📦 Using cached breed image pools');
+        return cachedPools;
+      }
+
+      console.log(`🎨 Fetching image pools for ${breeds.length} breeds (${IMAGES_PER_BREED} images each)...`);
+      const startTime = performance.now();
+
+      // Fetch images for all breeds in parallel (in batches to avoid overwhelming the API)
+      const BATCH_SIZE = 10; // Process 10 breeds at a time
+      const imagePools = {};
+
+      for (let i = 0; i < breeds.length; i += BATCH_SIZE) {
+        const batch = breeds.slice(i, i + BATCH_SIZE);
+        const batchPromises = batch.map(async breed => {
+          const images = await this.fetchBreedImages(breed.id, IMAGES_PER_BREED);
+          return { breedId: breed.id, images };
+        });
+
+        const batchResults = await Promise.all(batchPromises);
+
+        // Store results
+        batchResults.forEach(({ breedId, images }) => {
+          if (images && images.length > 0) {
+            imagePools[breedId] = images.map(img => img.url);
+          }
+        });
+
+        // Small delay between batches to be nice to the API
+        if (i + BATCH_SIZE < breeds.length) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      }
+
+      const endTime = performance.now();
+      const duration = ((endTime - startTime) / 1000).toFixed(2);
+
+      const poolCount = Object.keys(imagePools).length;
+      console.log(`✅ Fetched image pools for ${poolCount} breeds in ${duration}s`);
+
+      // Cache the image pools
+      cacheService.set(CACHE_KEYS.BREED_IMAGES, imagePools);
+
+      return imagePools;
+    } catch (error) {
+      console.error('Error fetching breed image pools:', error);
+
+      // Try to return stale cache
+      const staleCache = cacheService.get(CACHE_KEYS.BREED_IMAGES, 24 * 7);
+      if (staleCache) {
+        console.warn('⚠️ Using stale image pools cache');
+        return staleCache;
+      }
+
+      return {};
+    }
+  },
+
+  /**
+   * Get a random image from a breed's image pool
+   */
+  getRandomBreedImage(imagePools, breedId) {
+    const pool = imagePools[breedId];
+    if (!pool || pool.length === 0) {
+      return null;
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  },
+
+  /**
+   * Get cached image pools without fetching (for checking if we have variety available)
+   */
+  getCachedImagePools() {
+    return cacheService.get(CACHE_KEYS.BREED_IMAGES, CACHE_EXPIRY.BREED_IMAGES);
   },
 
   /**
@@ -101,25 +191,27 @@ export const catAPIService = {
   },
 
   /**
-   * Fetch all data in parallel (breeds with their images)
-   * This is the main optimization - parallel requests instead of sequential
+   * Fetch all data with breed-specific image pools
+   * This is the main optimization - parallel requests with breed variety
    */
   async fetchAllData() {
     try {
-      console.log('🚀 Starting parallel data fetch...');
+      console.log('🚀 Starting parallel data fetch with breed image pools...');
       const startTime = performance.now();
 
       // Fetch breeds (will use cache if available)
       const breeds = await this.fetchBreeds();
 
-      // Breeds already have reference image URLs, so we're done!
+      // Fetch image pools for all breeds (will use cache if available)
+      const imagePools = await this.fetchBreedImagePools(breeds);
+
       const endTime = performance.now();
       const duration = ((endTime - startTime) / 1000).toFixed(2);
       console.log(`✨ Data fetch completed in ${duration}s`);
 
       return {
         breeds,
-        images: [] // Not needed since we use reference images
+        imagePools
       };
     } catch (error) {
       console.error('Error fetching all data:', error);
@@ -194,7 +286,8 @@ export const catAPIService = {
     return {
       ...cacheService.getStats(),
       breedsValid: cacheService.isValid(CACHE_KEYS.BREEDS, CACHE_EXPIRY.BREEDS),
-      imagesValid: cacheService.isValid(CACHE_KEYS.IMAGES, CACHE_EXPIRY.IMAGES)
+      breedImagesValid: cacheService.isValid(CACHE_KEYS.BREED_IMAGES, CACHE_EXPIRY.BREED_IMAGES),
+      imagesPerBreed: IMAGES_PER_BREED
     };
   }
 };

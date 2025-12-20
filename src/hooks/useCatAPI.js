@@ -17,23 +17,29 @@ export const useCatAPI = () => {
         setLoading(true);
         console.log('🐱 Initializing cat data...');
 
-        // Fetch all data using optimized parallel API call
-        const { breeds } = await catAPIService.fetchAllData();
+        // Fetch breeds first (fast - uses cache if available)
+        const breeds = await catAPIService.fetchBreeds();
         setCatBreeds(breeds);
 
-        // Generate cat data from breeds with their reference images
+        // Check if we have cached image pools
+        const cachedImagePools = catAPIService.getCachedImagePools();
+
+        // Generate cats immediately with best available images
         const generatedCats = breeds
           .map(breed => {
             const catData = catUtils.generateCatData(breed);
             if (!catData) return null;
 
-            // Use breed's reference image URL if available
-            if (breed.referenceImageUrl) {
+            // If we have cached pools, use random image from pool
+            if (cachedImagePools && cachedImagePools[breed.id]) {
+              const randomImage = catAPIService.getRandomBreedImage(cachedImagePools, breed.id);
+              catData.imageUrl = randomImage || breed.referenceImageUrl || catUtils.getFallbackImage();
+            } else if (breed.referenceImageUrl) {
+              // Use reference image for fast display
               catData.imageUrl = breed.referenceImageUrl;
             } else if (breed.image && breed.image.url) {
               catData.imageUrl = breed.image.url;
             } else {
-              // Fallback to random fallback image
               catData.imageUrl = catUtils.getFallbackImage();
             }
 
@@ -41,12 +47,13 @@ export const useCatAPI = () => {
           })
           .filter(cat => cat !== null);
 
-        console.log(`✨ Generated ${generatedCats.length} cats with breed-specific images`);
+        console.log(`✨ Generated ${generatedCats.length} cats ${cachedImagePools ? 'with varying breed-specific images' : 'with reference images'}`);
 
         setCats(generatedCats);
         setFilteredCats(generatedCats);
+        setLoading(false); // Stop loading here for fast display
 
-        // Preload images for better UX (first 20 images)
+        // Preload first 20 images for better UX
         const imageUrls = generatedCats
           .slice(0, 20)
           .map(cat => cat.imageUrl)
@@ -60,6 +67,17 @@ export const useCatAPI = () => {
           });
         }
 
+        // If we don't have cached pools, fetch them in background for next time
+        if (!cachedImagePools) {
+          console.log('🎨 Fetching image pools in background for future variety...');
+          catAPIService.fetchBreedImagePools(breeds).then(imagePools => {
+            console.log('✅ Image pools cached for next visit!');
+            // Don't update the UI - these will be used on next page load
+          }).catch(err => {
+            console.warn('Background image pool fetch failed:', err);
+          });
+        }
+
       } catch (error) {
         console.error('Error initializing cat data:', error);
 
@@ -67,7 +85,6 @@ export const useCatAPI = () => {
         const fallbackCats = catUtils.generateFallbackCatData();
         setCats(fallbackCats);
         setFilteredCats(fallbackCats);
-      } finally {
         setLoading(false);
       }
     };
